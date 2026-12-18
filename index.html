@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="記録ノート">
+<link rel="manifest" href="manifest.webmanifest">
+<title>記録ノート</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;color:#222;background:#fff;font-size:16px}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{width:100%;max-width:520px;margin:0 auto;padding:12px 16px 32px}
+.datebar{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;text-align:center;margin:2px 0 10px}
+.datebar button{height:42px;border:0;background:#f3f3f3;border-radius:12px;font-size:24px;color:#333}
+#dateLabel{font-weight:650;font-size:17px}
+.chart{margin:8px 0 14px}
+.chart-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px}
+.chart-title{font-weight:650;font-size:15px}
+.chart-stats{font-size:12px;color:#666}
+canvas{display:block;width:100%;height:168px}
+.section{margin-top:14px}
+label.field{display:block;font-size:14px;font-weight:600;margin:0 0 6px}
+textarea,input[type=number]{width:100%;border:1px solid #ddd;border-radius:11px;background:#fff;padding:11px 12px;font:16px -apple-system,BlinkMacSystemFont,sans-serif;outline:none}
+textarea{height:48px;min-height:48px;resize:vertical}
+input[type=number]{height:46px}
+.meals{display:grid;gap:10px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.checkrow{display:flex;align-items:center;gap:9px;margin:16px 0;font-size:15px}
+.checkrow input{width:20px;height:20px;accent-color:#222}
+.primary{width:100%;height:48px;border:0;border-radius:12px;background:#222;color:#fff;font-size:16px;font-weight:650}
+.secondary{height:40px;padding:0 12px;border:1px solid #ddd;border-radius:10px;background:#fff;font-size:14px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0 10px}
+h2{font-size:17px;margin:22px 0 10px}
+.record{border-top:1px solid #eee;padding:12px 2px}
+.record-top{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.record-date{font-weight:650}
+.record-meta{font-size:13px;color:#555;margin-top:4px}
+.record-actions{display:flex;gap:6px}
+.record-actions button{border:1px solid #ddd;background:white;border-radius:8px;padding:6px 9px;font-size:12px}
+.record-food{font-size:13px;color:#555;margin-top:7px;white-space:pre-wrap}
+.empty{font-size:13px;color:#888;padding:16px 0}
+#status{font-size:13px;color:#555;min-height:18px;margin-top:8px}
+.file-input{display:none}
+@media(min-width:600px){main{padding-top:20px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="datebar">
+    <button id="prev" aria-label="前の日">‹</button>
+    <div id="dateLabel"></div>
+    <button id="next" aria-label="次の日">›</button>
+  </div>
+
+  <section class="chart">
+    <div class="chart-head"><span class="chart-title">体重・体脂肪率</span></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin:3px 0 5px">
+      <span style="color:#222">● 体重（左軸）</span>
+      <span style="color:#e07a35">● 体脂肪率（右軸）</span>
+    </div>
+    <canvas id="combinedChart"></canvas>
+    <div style="display:grid;gap:3px;font-size:11px;color:#666;margin-top:3px">
+      <div id="weightStats">体重：最新 -- kg　最大 -- / 最小 --</div>
+      <div id="fatStats" style="color:#c66a2b">体脂肪率：最新 -- %　最大 -- / 最小 --</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="meals">
+      <div><label class="field" for="breakfast">朝</label><textarea id="breakfast"></textarea></div>
+      <div><label class="field" for="lunch">昼</label><textarea id="lunch"></textarea></div>
+      <div><label class="field" for="dinner">夕</label><textarea id="dinner"></textarea></div>
+      <div><label class="field" for="night">夜</label><textarea id="night"></textarea></div>
+    </div>
+    <div class="metrics">
+      <div><label class="field" for="weight">体重（kg）</label><input id="weight" type="number" inputmode="decimal" step="0.1" placeholder="例：47.5"></div>
+      <div><label class="field" for="fat">体脂肪率（%）</label><input id="fat" type="number" inputmode="decimal" step="0.1" placeholder="例：12.5"></div>
+    </div>
+    <label class="checkrow"><input id="binge" type="checkbox"> 暴食</label>
+    <button class="primary" id="save">確定</button>
+    <div id="status" role="status"></div>
+  </section>
+
+  <div class="toolbar">
+    <button class="secondary" id="export">バックアップを書き出す</button>
+    <button class="secondary" id="importBtn">バックアップを読み込む</button>
+    <input class="file-input" id="importFile" type="file" accept="application/json,.json">
+  </div>
+
+  <h2>記録一覧</h2>
+  <div id="records"></div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const meals = ["breakfast","lunch","dinner","night"];
+  const DB_NAME = "simple-food-log-v1";
+  let db, selectedDate = localDate(new Date()), records = [];
+
+  function localDate(d){const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,"0"),day=String(d.getDate()).padStart(2,"0");return `${y}-${m}-${day}`;}
+  function dateObj(s){const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d);}
+  function fmtDate(s){const d=dateObj(s);return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;}
+  function openDB(){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open(DB_NAME,1);
+      req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains("records"))d.createObjectStore("records",{keyPath:"date"});};
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+    });
+  }
+  function allRecords(){
+    return new Promise((resolve,reject)=>{const tx=db.transaction("records","readonly"),req=tx.objectStore("records").getAll();req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+  }
+  function putRecord(r){
+    return new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").put(r);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  }
+  function deleteRecord(date){
+    return new Promise((resolve,reject)=>{const tx=db.transaction("records","readwrite");tx.objectStore("records").delete(date);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  }
+  async function refresh(){records=await allRecords();records.sort((a,b)=>b.date.localeCompare(a.date));renderCharts();renderList();loadSelected();}
+  function loadSelected(){
+    $("dateLabel").textContent=fmtDate(selectedDate);
+    const r=records.find(x=>x.date===selectedDate)||{};
+    meals.forEach(k=>$(k).value=r[k]||"");
+    $("weight").value=r.weight??"";
+    $("fat").value=r.fat??"";
+    $("binge").checked=!!r.binge;
+    $("status").textContent="";
+  }
+  function renderCharts(){
+    const canvas=$("combinedChart"),ctx=canvas.getContext("2d"),rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+    const H=168;
+    canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+    const W=rect.width,L=38,R=38,T=12,B=27,plotW=W-L-R,plotH=H-T-B;
+    const today=dateObj(localDate(new Date())),start=new Date(today);start.setDate(start.getDate()-14);
+    const period=[];for(let i=0;i<16;i++){const d=new Date(start);d.setDate(start.getDate()+i);period.push(localDate(d));}
+    const values={
+      weight:period.map(date=>{const r=records.find(x=>x.date===date);return r&&r.weight!==""&&r.weight!=null?Number(r.weight):null;}),
+      fat:period.map(date=>{const r=records.find(x=>x.date===date);return r&&r.fat!==""&&r.fat!=null?Number(r.fat):null;})
+    };
+    const configs=[
+      {key:"weight",color:"#222",stat:"weightStats",unit:"kg",side:"left"},
+      {key:"fat",color:"#e07a35",stat:"fatStats",unit:"%",side:"right"}
+    ];
+    let hasAny=false;
+    ctx.clearRect(0,0,W,H);
+    ctx.font="10px -apple-system, sans-serif";
+    ctx.lineWidth=1;ctx.strokeStyle="#e9e9e9";
+    for(let i=0;i<=4;i++){
+      const y=T+plotH-(plotH*i/4);
+      ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(W-R,y);ctx.stroke();
+    }
+    configs.forEach(cfg=>{
+      const vals=values[cfg.key],present=vals.filter(v=>v!==null&&Number.isFinite(v));
+      const all=records.map(r=>r[cfg.key]).filter(v=>v!==""&&v!=null).map(Number).filter(Number.isFinite);
+      const latestRecord=records.find(x=>x[cfg.key]!==""&&x[cfg.key]!=null);
+      const newest=latestRecord?Number(latestRecord[cfg.key]):null;
+      $(cfg.stat).textContent=`${cfg.key==="weight"?"体重":"体脂肪率"}：最新 ${newest===null?"--":newest.toFixed(1)+cfg.unit}　最大 ${present.length?Math.max(...present).toFixed(1):"--"} / 最小 ${present.length?Math.min(...present).toFixed(1):"--"}`;
+      if(!present.length)return;
+      hasAny=true;
+      let min=Math.floor(Math.min(...present))-1,max=Math.ceil(Math.max(...present))+1;
+      if(max<=min)max=min+1;
+      const step=(max-min)/4;
+      ctx.fillStyle=cfg.color;ctx.textBaseline="middle";
+      ctx.textAlign=cfg.side==="left"?"right":"left";
+      for(let i=0;i<=4;i++){
+        const v=min+step*i,y=T+plotH-(plotH*i/4);
+        const x=cfg.side==="left"?L-5:W-R+5;
+        ctx.fillText((Math.round(v*10)/10).toFixed(Number.isInteger(v)?0:1),x,y);
+      }
+      const plotted=vals.map((v,i)=>v===null||!Number.isFinite(v)?null:{
+        x:L+(plotW*i/15),y:T+plotH-((v-min)/(max-min))*plotH
+      });
+      ctx.strokeStyle=cfg.color;ctx.lineWidth=2;ctx.lineJoin="round";ctx.lineCap="round";ctx.beginPath();
+      let started=false;
+      plotted.forEach(pt=>{if(!pt)return;if(!started){ctx.moveTo(pt.x,pt.y);started=true;}else ctx.lineTo(pt.x,pt.y);});
+      ctx.stroke();
+      plotted.forEach(pt=>{if(!pt)return;ctx.fillStyle=cfg.color;ctx.beginPath();ctx.arc(pt.x,pt.y,3,0,Math.PI*2);ctx.fill();});
+    });
+    if(!hasAny){
+      ctx.fillStyle="#999";ctx.font="12px -apple-system,sans-serif";ctx.textAlign="center";ctx.fillText("まだ記録がありません",W/2,H/2);
+    }
+    ctx.textBaseline="top";ctx.fillStyle="#777";ctx.font="10px -apple-system, sans-serif";
+    [0,4,7,10,14].forEach(i=>{
+      const d=dateObj(period[i]),label=`${d.getMonth()+1}/${d.getDate()}`;
+      if(i===0){ctx.textAlign="left";ctx.fillText(label,L,H-B+5);}
+      else if(i===14){ctx.textAlign="right";ctx.fillText(label,W-R,H-B+5);}
+      else {ctx.textAlign="center";ctx.fillText(label,L+plotW*i/15,H-B+5);}
+    });
+  }
+  function foodText(r){return meals.map((k,i)=>r[k]?`${["朝","昼","夕","夜"][i]}：${r[k]}`:"").filter(Boolean).join("\n");}
+  function renderList(){
+    const el=$("records");
+    if(!records.length){el.innerHTML='<div class="empty">まだ記録がありません</div>';return;}
+    el.innerHTML=records.map(r=>{
+      const meta=[r.weight!==""&&r.weight!=null?`${r.weight} kg`:"",r.fat!==""&&r.fat!=null?`${r.fat} %`:"",r.binge?"暴食":""].filter(Boolean).join(" ・ ")||"食事記録";
+      const food=foodText(r);
+      return `<div class="record"><div class="record-top"><div><div class="record-date">${fmtDate(r.date)}</div><div class="record-meta">${escapeHtml(meta)}</div></div><div class="record-actions"><button data-edit="${r.date}">編集</button><button data-delete="${r.date}">削除</button></div></div>${food?`<div class="record-food">${escapeHtml(food)}</div>`:""}</div>`;
+    }).join("");
+    el.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>{selectedDate=b.dataset.edit;loadSelected();window.scrollTo({top:0,behavior:"smooth"});}));
+    el.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",async()=>{const d=b.dataset.delete;if(confirm(`${fmtDate(d)}の記録を削除しますか？`)){await deleteRecord(d);await refresh();}}));
+  }
+  function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+  $("prev").onclick=()=>{const d=dateObj(selectedDate);d.setDate(d.getDate()-1);selectedDate=localDate(d);loadSelected();};
+  $("next").onclick=()=>{const d=dateObj(selectedDate);d.setDate(d.getDate()+1);selectedDate=localDate(d);loadSelected();};
+  $("save").onclick=async()=>{
+    const weight=$("weight").value.trim(),fat=$("fat").value.trim();
+    if((weight!==""&&!Number.isFinite(Number(weight)))||(fat!==""&&!Number.isFinite(Number(fat)))){alert("体重・体脂肪率は数値で入力してください。");return;}
+    const r={date:selectedDate,weight:weight===""?"":Number(weight),fat:fat===""?"":Number(fat),binge:$("binge").checked};
+    meals.forEach(k=>r[k]=$(k).value.trim());
+    if(!r.binge&&!r.weight&&!r.fat&&!meals.some(k=>r[k])){alert("記録する内容がありません。");return;}
+    await putRecord(r);await refresh();$("status").textContent="保存しました。";
+  };
+  $("export").onclick=async()=>{
+    const data={app:"記録ノート",version:1,exportedAt:new Date().toISOString(),records:await allRecords()};
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`記録ノート_backup_${localDate(new Date())}.json`;a.click();URL.revokeObjectURL(url);
+  };
+  $("importBtn").onclick=()=>$("importFile").click();
+  $("importFile").onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;
+    try{const data=JSON.parse(await f.text());if(!Array.isArray(data.records))throw new Error();
+      if(!confirm("バックアップの記録を読み込みます。日付が重複する記録は上書きされます。よろしいですか？"))return;
+      for(const r of data.records){if(r&&/^\d{4}-\d{2}-\d{2}$/.test(r.date))await putRecord(r);}
+      await refresh();alert("読み込みました。");
+    }catch{alert("バックアップファイルを読み込めませんでした。");}
+    e.target.value="";
+  };
+  window.addEventListener("resize",()=>renderCharts());
+  (async()=>{try{db=await openDB();await refresh();}catch(e){$("status").textContent="このブラウザでは保存機能を利用できません。";}})();
+})();
+</script>
+<script>if("serviceWorker" in navigator && location.protocol!=="file:"){navigator.serviceWorker.register("./sw.js").catch(()=>{});}</script>
+</body>
+</html>
