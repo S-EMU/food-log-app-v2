@@ -161,8 +161,8 @@ h2{font-size:17px;margin:22px 0 10px}
       $(cfg.stat).textContent=`${cfg.key==="weight"?"体重":"体脂肪率"}：最新 ${newest===null?"--":newest.toFixed(1)+cfg.unit}　最大 ${present.length?Math.max(...present).toFixed(1):"--"} / 最小 ${present.length?Math.min(...present).toFixed(1):"--"}`;
       if(!present.length)return;
       hasAny=true;
-      // 上下限：最大値・最小値の小数点以下を切り捨て、天井は+1、底は-1
-      let min=Math.floor(Math.min(...present))-1,max=Math.floor(Math.max(...present))+1;
+      // 上下限：最大値・最小値の小数点以下を切り捨て、天井は+1、底は切り捨てのみ
+      let min=Math.floor(Math.min(...present)),max=Math.floor(Math.max(...present))+1;
       if(max<=min)max=min+1;
       const step=(max-min)/4;
       ctx.fillStyle=cfg.color;ctx.textBaseline="middle";
